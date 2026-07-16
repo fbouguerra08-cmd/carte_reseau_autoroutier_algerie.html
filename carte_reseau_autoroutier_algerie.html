@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Réseau Autoroutier Algérien — Carte Interactive ADA</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+  :root{
+    --panel:#ffffff; --ink:#1c2733; --ink-soft:#5b6b7b; --line:#e3e8ee;
+    --brand:#0F4C81; --ok:#2E9E63; --partial:#F37021; --works:#F99D49; --study:#DC82B5;
+    --shadow:0 10px 30px rgba(16,34,53,.14);
+    font-size:15px;
+  }
+  *{box-sizing:border-box; margin:0}
+  html,body{height:100%}
+  body{font-family:'Segoe UI',system-ui,-apple-system,Roboto,Arial,sans-serif; color:var(--ink); overflow:hidden}
+
+  /* ===== Bandeau ===== */
+  header{
+    position:fixed; inset-inline:0; top:0; z-index:1100; height:58px;
+    display:flex; align-items:center; gap:14px; padding:0 18px;
+    background:linear-gradient(90deg,#0F4C81,#12629f 60%,#1978bd); color:#fff;
+    box-shadow:var(--shadow);
+  }
+  header .logo{font-weight:800; letter-spacing:.5px; font-size:1.06rem; white-space:nowrap}
+  header .sub{opacity:.85; font-size:.82rem; white-space:nowrap}
+  header .stats{margin-inline-start:auto; display:flex; gap:16px; font-size:.82rem}
+  header .stats b{font-size:1rem}
+  @media(max-width:820px){ header .sub, header .stats{display:none} }
+
+  /* ===== Disposition ===== */
+  #map{position:fixed; inset:0; top:58px}
+  aside{
+    position:fixed; top:70px; inset-inline-start:12px; z-index:1000;
+    width:298px; max-height:calc(100% - 94px);
+    background:var(--panel); border:1px solid var(--line); border-radius:14px;
+    box-shadow:var(--shadow); display:flex; flex-direction:column; overflow:hidden;
+  }
+  aside .head{padding:12px 14px 8px; border-bottom:1px solid var(--line)}
+  aside .head input{
+    width:100%; padding:8px 11px; border:1px solid var(--line); border-radius:9px;
+    font-size:.88rem; outline:none;
+  }
+  aside .head input:focus{border-color:var(--brand)}
+  .filters{display:flex; flex-wrap:wrap; gap:5px; padding:9px 14px; border-bottom:1px solid var(--line)}
+  .chip{
+    font-size:.72rem; font-weight:600; padding:4px 9px; border-radius:999px; cursor:pointer;
+    border:1.4px solid var(--line); color:var(--ink-soft); user-select:none; transition:.15s;
+  }
+  .chip.on{color:#fff; border-color:transparent}
+  .chip[data-s="Mise en service"].on{background:var(--ok)}
+  .chip[data-s="En service partiel"].on{background:var(--partial)}
+  .chip[data-s="En travaux"].on{background:var(--works)}
+  .chip[data-s="Etude achevée"].on{background:var(--study)}
+  .chip[data-s="Liaison"].on{background:#97ADDA}
+  #routeList{overflow-y:auto; flex:1; padding:6px}
+  .item{
+    display:flex; align-items:center; gap:9px; padding:8px 9px; border-radius:9px;
+    cursor:pointer; font-size:.84rem; line-height:1.25;
+  }
+  .item:hover{background:#f2f6fa}
+  .item.active{background:#e8f1f9}
+  .swatch{width:20px; height:5px; border-radius:3px; flex:none}
+  .swatch.dash{background-image:linear-gradient(90deg,currentColor 60%,transparent 40%); background-size:8px 5px; background-color:transparent!important}
+  .item small{display:block; color:var(--ink-soft); font-size:.72rem}
+  .toggle-aside{display:none}
+
+  /* ===== Fiche technique ===== */
+  #fiche{
+    position:fixed; top:70px; inset-inline-end:12px; z-index:1000;
+    width:372px; max-height:calc(100% - 94px);
+    background:var(--panel); border:1px solid var(--line); border-radius:14px;
+    box-shadow:var(--shadow); display:none; flex-direction:column; overflow:hidden;
+  }
+  #fiche.open{display:flex}
+  #fiche .fhead{padding:14px 16px 11px; color:#fff; position:relative}
+  #fiche .fhead .badge{font-size:.7rem; font-weight:700; text-transform:uppercase; letter-spacing:.6px; opacity:.9}
+  #fiche .fhead h2{font-size:1.04rem; margin-top:3px; padding-inline-end:52px}
+  #fiche .fhead .close, #fiche .fhead .print{
+    position:absolute; top:10px; width:27px; height:27px; border:none; border-radius:8px;
+    background:rgba(255,255,255,.22); color:#fff; cursor:pointer; font-size:.95rem;
+  }
+  #fiche .fhead .close{inset-inline-end:10px}
+  #fiche .fhead .print{inset-inline-end:42px}
+  #fiche .fbody{overflow-y:auto; padding:12px 16px 16px}
+  .kpis{display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-bottom:12px}
+  .kpi{background:#f4f7fa; border-radius:10px; padding:8px 6px; text-align:center}
+  .kpi b{display:block; font-size:1.05rem; color:var(--brand)}
+  .kpi span{font-size:.66rem; color:var(--ink-soft)}
+  .sec{margin-top:12px}
+  .sec h3{
+    font-size:.72rem; text-transform:uppercase; letter-spacing:.7px; color:var(--brand);
+    border-bottom:1px solid var(--line); padding-bottom:4px; margin-bottom:7px;
+  }
+  .row{display:flex; gap:10px; padding:3.5px 0; font-size:.82rem}
+  .row .k{flex:0 0 128px; color:var(--ink-soft)}
+  .row .v{flex:1; font-weight:500; overflow-wrap:anywhere}
+  .stops{display:flex; flex-wrap:wrap; gap:4px; margin-top:4px}
+  .stop{font-size:.7rem; background:#eef4f9; color:var(--brand); padding:2.5px 8px; border-radius:999px; font-weight:600}
+
+  /* ===== Légende ===== */
+  #legend{
+    position:fixed; bottom:14px; inset-inline-end:12px; z-index:1000;
+    background:var(--panel); border:1px solid var(--line); border-radius:12px;
+    box-shadow:var(--shadow); padding:10px 13px; font-size:.76rem;
+  }
+  #legend .l{display:flex; align-items:center; gap:8px; padding:2.5px 0}
+  #legend .sw{width:24px; height:5px; border-radius:3px}
+  #legend b{font-size:.8rem; display:block; margin-bottom:3px; color:var(--brand)}
+
+  /* ===== Marqueurs villes ===== */
+  .city-dot{background:#fff; border:2.5px solid var(--brand); border-radius:50%; box-shadow:0 1px 4px rgba(0,0,0,.35)}
+  .city-lbl{
+    background:transparent; border:none; box-shadow:none;
+    font-size:.68rem; font-weight:700; color:#132a40;
+    text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 3px #fff;
+    white-space:nowrap;
+  }
+  .leaflet-container{font-family:inherit}
+
+  /* ===== Mobile ===== */
+  @media(max-width:820px){
+    aside{width:min(84vw,298px); transform:translateX(calc(-100% - 20px)); transition:transform .25s}
+    [dir="rtl"] aside{transform:translateX(calc(100% + 20px))}
+    aside.open{transform:none}
+    .toggle-aside{
+      display:block; position:fixed; top:70px; inset-inline-start:12px; z-index:1001;
+      border:none; background:var(--panel); box-shadow:var(--shadow); border-radius:10px;
+      width:42px; height:42px; font-size:1.15rem; cursor:pointer;
+    }
+    aside.open ~ .toggle-aside{inset-inline-start:calc(min(84vw,298px) + 20px)}
+    #fiche{width:min(92vw,372px)}
+    #legend{bottom:10px; font-size:.7rem}
+  }
+
+  /* ===== Impression : uniquement la fiche ===== */
+  @media print{
+    header,#map,aside,#legend,.toggle-aside{display:none!important}
+    #fiche{position:static; width:100%; max-height:none; border:none; box-shadow:none; display:flex!important}
+    #fiche .close,#fiche .print{display:none}
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <span class="logo">🛣️ Réseau Autoroutier Algérien</span>
+  <span class="sub">Carte interactive · d'après la Carte Autoroutière ADA 2022 &amp; l'Annuaire des projets ADA 2024</span>
+  <div class="stats" id="stats"></div>
+</header>
+
+<div id="map"></div>
+
+<button class="toggle-aside" id="toggleAside" aria-label="Ouvrir la liste">☰</button>
+
+<aside id="aside">
+  <div class="head">
+    <input id="search" type="search" placeholder="🔍 Rechercher un axe ou une ville…" autocomplete="off">
+  </div>
+  <div class="filters" id="filters"></div>
+  <div id="routeList"></div>
+</aside>
+
+<section id="fiche" aria-live="polite">
+  <div class="fhead" id="fhead">
+    <button class="print" title="Imprimer la fiche" onclick="window.print()">🖨️</button>
+    <button class="close" title="Fermer" onclick="closeFiche()">✕</button>
+    <div class="badge" id="fbadge"></div>
+    <h2 id="ftitle"></h2>
+  </div>
+  <div class="fbody" id="fbody"></div>
+</section>
+
+<div id="legend">
+  <b>Légende (statut)</b>
+  <div class="l"><span class="sw" style="background:#2E9E63"></span> Mise en service</div>
+  <div class="l"><span class="sw" style="background:#F37021"></span> En service partiel</div>
+  <div class="l"><span class="sw" style="background:repeating-linear-gradient(90deg,#F99D49 0 8px,transparent 8px 14px)"></span> En travaux</div>
+  <div class="l"><span class="sw" style="background:repeating-linear-gradient(90deg,#DC82B5 0 3px,transparent 3px 9px)"></span> Étude achevée</div>
+  <div class="l"><span class="sw" style="background:repeating-linear-gradient(90deg,#97ADDA 0 8px,transparent 8px 14px)"></span> Liaison</div>
+</div>
+
+<script>
+const DATA = {"routes": [{"id": "A2 — Autoroute Est-Ouest — A2 · Alger → El Tarf", "short": "A2 — Autoroute Est-Ouest — A2", "pid": 1, "type": "Autoroute", "statut": "Mise en service", "color": "#2E9E63", "dash": null, "weight": 6, "latlngs": [[36.63, 3.0], [36.66, 3.2], [36.72, 3.41], [36.56, 3.59], [36.38, 3.9], [36.3, 4.32], [36.15, 4.6], [36.09, 4.76], [36.19, 5.41], [36.16, 5.69], [36.28, 6.15], [36.31, 6.61], [36.5, 7.05], [36.46, 7.43], [36.66, 7.9], [36.76, 8.31]], "stops": ["Birtouta", "Boudouaou", "Lakhdaria", "Bouira", "Ahnif", "Bordj Bou Arréridj", "Sétif", "El Eulma", "Constantine", "Guelma", "El Tarf"], "fiche": {"N°": "1", "Code / Numérotation": "A2 / A3", "Nom du projet": "Autoroute Est-Ouest", "Nom complet": "Autoroute Est-Ouest (1 216 km) : A2 Alger–El Tarf (614 km) et A3 Blida–Tlemcen (511 km)", "Type": "Autoroute", "Statut": "Mise en service", "Longueur (km)": "1216", "Ville / Point de début": "El Taref (frontière algéro-tunisienne)", "Ville / Point de fin": "Tlemcen (frontière algéro-marocaine)", "Villes et localités traversées": "Alger, Birtouta, Chiffa, Blida, Bordj Bou Arreridj, Chlef, El Tarf, Tlemcen (+ desserte de 19 wilayas)", "Wilayas traversées": "El Tarf, Annaba, Guelma, Skikda, Constantine, Mila, Sétif, Bordj Bou Arréridj, Bouira, Boumerdès, Alger, Blida, Aïn Defla, Chlef, Relizane, Mostaganem, Mascara, Sidi Bel Abbès, Tlemcen", "Nb wilayas": "19", "Nb tranches / lots": "3", "Nb échangeurs (nœuds)": "72", "Nb viaducs": "141", "Nb ouvrages d'art": "873", "Nb tunnels": "6", "Linéaire tunnels": "16 884 ml", "Nb gares de péage": "54 (47 sur échangeur + 07 en pleine voie)", "Profil (voies)": "2x3", "Aires de service": "43", "Aires de repos": "71", "Enrobés (t)": "14 190 000", "Terrassements (m3)": "337 millions", "Autorité responsable": "Algérienne des Autoroutes (ADA)", "Références légales": "Décret exécutif n° 20-390 du 19/12/2020 ; Arrêté du 29/03/2022 (numérotation des autoroutes)", "Description": "Axe principal 1 216 km + 504 km d'axes secondaires (linéaire global 1 720 km). Liaison El Taref–Tlemcen desservant les principaux pôles. 3 régions : frontière marocaine–Chlef Ouest (359 km), Chlef–BBA (441 km), BBA–frontière tunisienne (416 km).", "Notes": "22 centres d'entretien. A2 = 614 km, A3 = 511 km selon décret 20-390."}}, {"id": "A3 — Autoroute Est-Ouest — A3 · Blida → Tlemcen", "short": "A3 — Autoroute Est-Ouest — A3", "pid": 1, "type": "Autoroute", "statut": "Mise en service", "color": "#2E9E63", "dash": null, "weight": 6, "latlngs": [[36.44, 2.75], [36.47, 2.62], [36.26, 2.22], [36.26, 1.97], [36.16, 1.33], [35.95, 0.95], [35.74, 0.56], [35.6, 0.15], [35.53, -0.19], [35.55, -0.45], [35.3, -0.9], [34.92, -1.31], [34.87, -1.73]], "stops": ["Chiffa", "El Affroun", "Khemis Miliana", "Aïn Defla", "Chlef", "Relizane", "Sig", "Oued Tlélat", "Tlemcen", "Maghnia"], "fiche": {"N°": "1", "Code / Numérotation": "A2 / A3", "Nom du projet": "Autoroute Est-Ouest", "Nom complet": "Autoroute Est-Ouest (1 216 km) : A2 Alger–El Tarf (614 km) et A3 Blida–Tlemcen (511 km)", "Type": "Autoroute", "Statut": "Mise en service", "Longueur (km)": "1216", "Ville / Point de début": "El Taref (frontière algéro-tunisienne)", "Ville / Point de fin": "Tlemcen (frontière algéro-marocaine)", "Villes et localités traversées": "Alger, Birtouta, Chiffa, Blida, Bordj Bou Arreridj, Chlef, El Tarf, Tlemcen (+ desserte de 19 wilayas)", "Wilayas traversées": "El Tarf, Annaba, Guelma, Skikda, Constantine, Mila, Sétif, Bordj Bou Arréridj, Bouira, Boumerdès, Alger, Blida, Aïn Defla, Chlef, Relizane, Mostaganem, Mascara, Sidi Bel Abbès, Tlemcen", "Nb wilayas": "19", "Nb tranches / lots": "3", "Nb échangeurs (nœuds)": "72", "Nb viaducs": "141", "Nb ouvrages d'art": "873", "Nb tunnels": "6", "Linéaire tunnels": "16 884 ml", "Nb gares de péage": "54 (47 sur échangeur + 07 en pleine voie)", "Profil (voies)": "2x3", "Aires de service": "43", "Aires de repos": "71", "Enrobés (t)": "14 190 000", "Terrassements (m3)": "337 millions", "Autorité responsable": "Algérienne des Autoroutes (ADA)", "Références légales": "Décret exécutif n° 20-390 du 19/12/2020 ; Arrêté du 29/03/2022 (numérotation des autoroutes)", "Description": "Axe principal 1 216 km + 504 km d'axes secondaires (linéaire global 1 720 km). Liaison El Taref–Tlemcen desservant les principaux pôles. 3 régions : frontière marocaine–Chlef Ouest (359 km), Chlef–BBA (441 km), BBA–frontière tunisienne (416 km).", "Notes": "22 centres d'entretien. A2 = 614 km, A3 = 511 km selon décret 20-390."}}, {"id": "A1 — Autoroute Nord-Sud — A1 · Alger → Boughezoul", "short": "A1 — Autoroute Nord-Sud — A1", "pid": 2, "type": "Autoroute", "statut": "Mise en service", "color": "#2E9E63", "dash": null, "weight": 6, "latlngs": [[36.75, 3.06], [36.63, 3.0], [36.48, 2.83], [36.44, 2.75], [36.35, 2.71], [36.26, 2.75], [36.13, 2.91], [35.89, 2.75], [35.7, 2.84]], "stops": ["ALGER", "Birtouta", "Blida", "Chiffa", "Médéa", "Berrouaghia", "Ksar Boukhari", "Boughzoul"], "fiche": {"N°": "2", "Code / Numérotation": "A1 (section)", "Nom du projet": "Autoroute Nord-Sud Chiffa-Berrouaghia", "Nom complet": "Autoroute Nord-Sud, section Chiffa–Berrouaghia sur 53 km (partie de l'A1 Alger–Boughezoul)", "Type": "Autoroute", "Statut": "Mise en service", "Longueur (km)": "53", "Ville / Point de début": "Chiffa (Blida)", "Ville / Point de fin": "Berrouaghia (Médéa)", "Villes et localités traversées": "Chiffa, gorges de la Chiffa, montagnes de Benchicao, Berrouaghia", "Wilayas traversées": "Blida (10 km), Médéa (43 km)", "Nb wilayas": "2", "Nb tranches / lots": "1", "Nb échangeurs (nœuds)": "10", "Nb viaducs": "32", "Nb ouvrages d'art": "25", "Nb tunnels": "2", "Linéaire tunnels": "05 km", "Profil (voies)": "2x3 (vitesse réf. 90 km/h)", "Enrobés (t)": "1 170 000", "Terrassements (m3)": "32 millions", "Autorité responsable": "Algérienne des Autoroutes (ADA)", "Références légales": "Décret exécutif n° 20-390 du 19/12/2020 ; Arrêté du 29/03/2022 (numérotation des autoroutes)", "Description": "Projet stratégique, véritable défi d'ingénierie (topographie difficile, géologie complexe). Fait partie de l'autoroute A1 reliant Alger à Boughezoul (173 km).", "Notes": "53 thèses de fin d'étude encadrées durant la réalisation."}}, {"id": "AHP — Autoroute des Hauts Plateaux · El Aricha → Tébessa", "short": "AHP — Autoroute des Hauts Plateaux", "pid": 3, "type": "Autoroute", "statut": "Etude achevée", "color": "#DC82B5", "dash": "2 7", "weight": 6, "latlngs": [[34.22, -1.07], [34.62, -0.45], [34.84, 0.15], [35.02, 0.85], [35.18, 1.49], [35.45, 2.15], [35.7, 2.84], [35.67, 3.88], [35.7, 4.54], [35.62, 4.86], [35.58, 5.5], [35.56, 6.17], [35.43, 7.14], [35.4, 8.12]], "stops": ["El Aricha", "Saïda", "Sougueur", "Boughzoul", "Aïn El Hadjel", "M'Sila", "Magra", "Batna", "Khenchela", "Tébessa"], "fiche": {"N°": "3", "Nom du projet": "Autoroute des Hauts Plateaux", "Nom complet": "Autoroute des Hauts Plateaux sur 1 030 km", "Type": "Autoroute", "Statut": "Etude achevée", "Longueur (km)": "1030", "Ville / Point de début": "El Aricha (Tlemcen)", "Ville / Point de fin": "Bouchebka (Tébessa)", "Villes et localités traversées": "El Aricha, Naama, Tiaret, Tissemsilt, Biskra (zone), Bouchebka", "Wilayas traversées": "Tlemcen … Tébessa (lot Ouest 305 km, lot Centre 495 km, lot Est 220 km)", "Nb tranches / lots": "3", "Nb échangeurs (nœuds)": "46", "Nb viaducs": "11", "Nb ouvrages d'art": "305", "Aires de service": "23 (service et repos)", "Aires de repos": "23 (service et repos)", "Autorité responsable": "Algérienne des Autoroutes (ADA)", "Références légales": "SNAT 2030", "Description": "Inscrite dans le SNAT. Infrastructure moderne facilitant les échanges entre hauts plateaux et frange Nord via les pénétrantes Nord-Sud.", "Notes": "3 lots : Ouest ≈305 km, Centre ≈495 km, Est ≈220 km."}}, {"id": "R2 — 2ème Rocade d'Alger · Zéralda → Boudouaou", "short": "R2 — 2ème Rocade d'Alger", "pid": 17, "type": "Rocade", "statut": "Mise en service", "color": "#2E9E63", "dash": null, "weight": 5, "latlngs": [[36.7, 2.84], [36.66, 2.93], [36.63, 3.0], [36.63, 3.18], [36.66, 3.33], [36.72, 3.41]], "stops": ["Zéralda", "Birtouta", "Boudouaou"], "fiche": {"N°": "17", "Code / Numérotation": "A100 / A102 (pénétrantes)", "Nom du projet": "Deuxième Rocade Sud d'Alger", "Nom complet": "Deuxième rocade sud d'Alger (67 km) + voie express de Sidi Abdellah (5,4 km)", "Type": "Rocade", "Statut": "Mise en service", "Longueur (km)": "67", "Ville / Point de début": "Zeralda (ouest d'Alger)", "Ville / Point de fin": "Boudouaou (est)", "Villes et localités traversées": "Zeralda, Staoueli, Sidi Abdellah, Birtouta, Khemis El Khechna, Boudouaou", "Wilayas traversées": "Alger, Boumerdès (zone)", "Nb wilayas": "2", "Nb tranches / lots": "1", "Nb échangeurs (nœuds)": "15", "Nb viaducs": "10", "Nb ouvrages d'art": "62", "Linéaire tunnels": "tranchées couvertes et trémies : 02", "Enrobés (t)": "1 082 000", "Terrassements (m3)": "15 millions", "Autorité responsable": "Algérienne des Autoroutes (ADA)", "Date de mise en service": "Mise en circulation entre 2009 et 2011 ; voie express Sidi Abdellah : 2024", "Références légales": "Décret exécutif n° 20-390 du 19/12/2020 ; Arrêté du 29/03/2022 (numérotation des autoroutes)", "Description": "Redistribution du trafic autour de la capitale. Voie express Sidi Abdellah : 5,4 km + 2,5 km bretelles, 3 viaducs, 5 OA, 1 échangeur, trémie 180 ml, enrobés 110 000 t, terrassements 1,26 M m3 (en service 2024).", "Notes": "Pénétrante de Zéralda = A100 (20 km) ; pénétrante de Boudouaou = A102 (13 km)."}}, {"id": "R3 — 3ème Rocade · Tipaza → Tizi Ouzou", "short": "R3 — 3ème Rocade", "pid": 18, "type": "Rocade", "statut": "Etude achevée", "color": "#DC82B5", "dash": "2 7", "weight": 5, "latlngs": [[36.59, 2.44], [36.5, 2.55], [36.43, 2.75], [36.48, 2.83], [36.47, 3.15], [36.57, 3.45], [36.76, 3.48], [36.68, 3.8], [36.71, 4.05]], "stops": ["Tipaza", "Blida", "Boumerdès", "Tizi Ouzou"], "fiche": {"N°": "18", "Nom du projet": "Troisième Rocade d'Alger", "Nom complet": "Troisième rocade d'Alger sur 159 km", "Type": "Rocade", "Statut": "Etude achevée", "Longueur (km)": "159", "Ville / Point de début": "Tipaza (zone)", "Ville / Point de fin": "Tizi-Ouzou (zone)", "Villes et localités traversées": "Proximité des villes du piedmont tellien", "Wilayas traversées": "Tipaza, Alger, Blida, Boumerdès, Tizi-Ouzou", "Nb wilayas": "5", "Nb tranches / lots": "1", "Nb échangeurs (nœuds)": "23", "Nb viaducs": "12", "Nb ouvrages d'art": "96", "Profil (voies)": "2x2 (élargissable 2x3)", "Autorité responsable": "Algérienne des Autoroutes (ADA)", "Description": "Objectif : soulager la région algéroise du transit empruntant la 1ère et la 2ème rocade. Localisée au sud de la 2ème rocade et de l'AEO."}}, {"id": "R4 — 4ème Rocade · Khemis Miliana → Bordj Bou Arréridj", "short": "R4 — 4ème Rocade", "pid": 19, "type": "Rocade", "statut": "En service partiel", "color": "#F37021", "dash": null, "weight": 5, "latlngs": [[36.26, 2.22], [36.18, 2.55], [36.26, 2.75], [36.13, 2.91], [36.22, 3.3], [36.29, 3.72], [36.15, 4.2], [36.09, 4.76]], "stops": ["Khemis Miliana", "Médéa", "Berrouaghia", "Bir Ghbalou", "Bordj Bou Arréridj"], "fiche": {"N°": "19", "Nom du projet": "Quatrième Rocade d'Alger", "Nom complet": "Quatrième rocade d'Alger sur environ 262 km", "Type": "Rocade", "Statut": "En service partiel", "Longueur (km)": "262", "Ville / Point de début": "Aïn Soltane / Khemis Miliana (Aïn Defla, AEO)", "Ville / Point de fin": "Bordj Bou Arreridj (autoroute)", "Villes et localités traversées": "Khemis Miliana, Djendel, Berrouaguia (sud), Sour El Gouzlane, Sidi Aissa, Dirah, Bordj Bou Arreridj", "Wilayas traversées": "Aïn Defla, Médéa, Bouira, M'Sila, Bordj Bou Arreridj", "Nb wilayas": "5", "Nb tranches / lots": "3", "Nb échangeurs (nœuds)": "14", "Nb viaducs": "39", "Nb ouvrages d'art": "181", "Nb gares de péage": "11 (lots 2 et 3)", "Aires de service": "04 couples (lots 2-3)", "Aires de repos": "04 couples (lots 2-3)", "Enrobés (t)": "1 400 000 (lot 1)", "Terrassements (m3)": "40,7 millions (lot 1)", "Autorité responsable": "Algérienne des Autoroutes (ADA)", "Date de mise en service": "17 km en service (Khemis Miliana–Djendel)", "Références légales": "Schéma Directeur Routier et Autoroutier", "Description": "Lot 1 : RN18 (Aïn Defla)–RN1 (Médéa) 67 km, en travaux dont 17 km en service. Lot 2 : RN1–RN8 (M'Sila) 85 km, études achevées. Lot 3 : RN8 (Dirah)–BBA 110 km, études achevées. Lots 2+3 : 193 km, 11 viaducs, 137 OA, 9 échangeurs, 5 centres d'entretien."}}, {"id": "PORTS — Port de Skikda", "short": "Port de Skikda", "pid": 4, "type": "Pénétrante (port)", "statut": "En travaux", "color": "#F99D49", "dash": "8 6", "weight": 4, "latlngs": [[36.87, 6.91], [36.68, 6.97], [36.52, 7.02]], "stops": ["Skikda"], "fiche": {"N°": "4", "Nom du projet": "Pénétrante du port de Skikda", "Nom complet": "Pénétrante autoroutière reliant le port de Skikda à l'Autoroute Est-Ouest sur 31 km", "Type": "Pénétrante (port)", "Statut": "En travaux", "Longueur (km)": "31", "Ville / Point de début": "Port / complexe industriel de Skikda", "Ville / Point de fin": "Échangeur d'El Harrouch (AEO)", "Villes et localités traversées": "Skikda, vallée Saf-Saf, El Harrouch", "Wilayas traversées": "Skikda, Constantine (zone)", "Nb wilayas": "2", "Nb tranches / lots": "1", "Nb échangeurs (nœuds)": "5", "Nb viaducs": "3", "Nb ouvrages d'art": "35", "Enrobés (t)": "210 000", "Terrassements (m3)": "7 millions", "Autorité responsable": "Algérienne des Autoroutes (ADA)", "Description": "Tracé localisé dans la vallée Saf-Saf entre Constantine et Skikda ; relie le port et le complexe industriel de Skikda à l'AEO."}}, {"id": "PORTS — Port de Djendjen", "short": "Port de Djendjen", "pid": 5, "type": "Pénétrante (port)", "statut": "En travaux", "color": "#F99D49", "dash": "8 6", "weight": 4, "latlngs": [[36.81, 5.92], [36.5, 5.85], [36.16, 5.69]], "stops": ["Port Djendjen", "El Eulma"], "fiche": {"N°": "5", "Nom du projet": "Pénétrante du port de Djendjen", "Nom complet": "Pénétrante autoroutière reliant le port de Djen Djen à l'Autoroute Est-Ouest sur 110 km", "Type": "Pénétrante (port)", "Statut": "En travaux", "Longueur (km)": "110", "Ville / Point de début": "Port de Djen Djen (Jijel)", "Ville / Point de fin": "Échangeur d'El Eulma (AEO)", "Villes et localités traversées": "Taher, Texenna, Djmila, Ain Sebt, Beni Aziz, Beni Fouda, El Eulma", "Wilayas traversées": "Jijel, Sétif (zone)", "Nb wilayas": "2", "Nb tranches / lots": "1", "Nb échangeurs (nœuds)": "10", "Nb viaducs": "56", "Nb ouvrages d'art": "41", "Nb tunnels": "1", "Linéaire tunnels": "01 bitube : TG 1 966,86 ml / TD 1 971,26 ml", "Enrobés (t)": "2 500 000", "Terrassements (m3)": "54 millions", "Autorité responsable": "Algérienne des Autoroutes (ADA)", "Description": "Doit soulager les ports de l'Est (Bejaia, Skikda, Annaba) et le port d'Alger (40 % des marchandises pour l'Est). Site industriel de Bellara. Plaque tournante Europe–Afrique."}}, {"id": "PORTS — Port de Béjaïa — A20", "short": "Port de Béjaïa — A20", "pid": 6, "type": "Pénétrante (port)", "statut": "En service partiel", "color": "#F37021", "dash": null, "weight": 4, "latlngs": [[36.75, 5.08], [36.46, 4.53], [36.3, 4.32]], "stops": ["Béjaïa", "Akbou", "Ahnif"], "fiche": {"N°": "6", "Code / Numérotation": "A20 (52 km)", "Nom du projet": "Pénétrante du port de Bejaia", "Nom complet": "Pénétrante autoroutière reliant le port de Bejaia à l'Autoroute Est-Ouest sur 100 km", "Type": "Pénétrante (port)", "Statut": "En service partiel", "Longueur (km)": "100", "Ville / Point de début": "Port de Bejaia", "Ville / Point de fin": "Échangeur d'Ahnif (AEO, Bouira)", "Villes et localités traversées": "Bejaia, El Kseur, Amizour, Sidi Aich, Sedouk (Seddouk), Ighzer Amokran, Akbou, Mchedellah", "Wilayas traversées": "Bouira, Béjaïa", "Nb wilayas": "2", "Nb tranches / lots": "1", "Nb échangeurs (nœuds)": "8", "Nb viaducs": "33", "Nb ouvrages d'art": "35", "Nb tunnels": "1", "Linéaire tunnels": "TG 1 691 / TD 1 628", "Nb gares de péage": "péage : Non disponible", "Enrobés (t)": "1 700 000", "Terrassements (m3)": "30,7 millions", "Ouvrages hydrauliques": "201", "Autorité responsable": "Algérienne des Autoroutes (ADA)", "Références légales": "Décret exécutif n° 20-390 du 19/12/2020 ; Arrêté du 29/03/2022 (numérotation des autoroutes)", "Description": "Donne un nouveau souffle au port de Bejaia et désengorge la RN 26. 84 km mis en service, 16 km en travaux.", "Notes": "52 km classés autoroute A20 (AEO–Seddouk)."}}, {"id": "PORTS — Port de Cherchell", "short": "Port de Cherchell", "pid": 7, "type": "Pénétrante (port)", "statut": "Etude achevée", "color": "#DC82B5", "dash": "2 7", "weight": 4, "latlngs": [[36.61, 2.19], [36.52, 2.4], [36.47, 2.62]], "stops": ["Cherchell", "El Affroun"], "fiche": {"N°": "7", "Nom du projet": "Pénétrante du port de Cherchell", "Nom complet": "Pénétrante autoroutière reliant le port de Cherchell (Port Centre Hamdania) à l'Autoroute Est-Ouest sur 37 km", "Type": "Pénétrante (port)", "Statut": "Etude achevée", "Longueur (km)": "37", "Ville / Point de début": "Port Centre de Hamdania (Cherchell)", "Ville / Point de fin": "El Affroun (AEO)", "Villes et localités traversées": "Hamdania (Cherchell), El Affroun", "Wilayas traversées": "Tipaza (32 km), Blida (5 km)", "Nb wilayas": "2", "Nb tranches / lots": "1", "Nb échangeurs (nœuds)": "4", "Nb viaducs": "1", "Nb ouvrages d'art": "29", "Nb gares de péage": "03 gares de péage", "Aires de service": "01 couple", "Enrobés (t)": "935 000", "Terrassements (m3)": "13 millions", "Autorité responsable": "Algérienne des Autoroutes (ADA)", "Description": "Autoroute à péage 2x3 voies avec zones logistiques (2 000 ha) le long de l'itinéraire. Route de la soie 2."}}, {"id": "PORTS — Port de Ténès", "short": "Port de Ténès", "pid": 8, "type": "Pénétrante (port)", "statut": "En travaux", "color": "#F99D49", "dash": "8 6", "weight": 4, "latlngs": [[36.52, 1.3], [36.16, 1.33]], "stops": ["Ténès", "Chlef"], "fiche": {"N°": "8", "Nom du projet": "Pénétrante du port de Ténès", "Nom complet": "Pénétrante autoroutière reliant le port de Ténès à l'Autoroute Est-Ouest sur 54 km", "Type": "Pénétrante (port)", "Statut": "En travaux", "Longueur (km)": "54", "Ville / Point de début": "Port de Ténès / Bouzghaia (1ère tranche)", "Ville / Point de fin": "Oued Sly (AEO, Chlef)", "Villes et localités traversées": "Bouzghaia, Oued Sly", "Wilayas traversées": "Chlef", "Nb wilayas": "1", "Nb tranches / lots": "2", "Nb échangeurs (nœuds)": "4", "Nb viaducs": "14", "Nb ouvrages d'art": "11", "Enrobés (t)": "566 000", "Terrassements (m3)": "7 millions", "Autorité responsable": "Algérienne des Autoroutes (ADA)", "Description": "Programmée en 2 tranches. 1ère tranche 25 km (section N°03 « Bouzghaia–Oued Sly », PK 23+000 à PK 48+000).", "Notes": "Consistance = 1ère tranche (25 km)."}}, {"id": "PORTS — Port de Mostaganem — A60", "short": "Port de Mostaganem — A60", "pid": 9, "type": "Pénétrante (port)", "statut": "Mise en service", "color": "#2E9E63", "dash": null, "weight": 4, "latlngs": [[35.94, 0.09], [35.8, 0.25], [35.7, 0.35]], "stops": ["Mostaganem"], "fiche": {"N°": "9", "Code / Numérotation": "A60 (31 km)", "Nom du projet": "Pénétrante du port de Mostaganem", "Nom complet": "Pénétrante autoroutière reliant le port de Mostaganem à l'Autoroute Est-Ouest sur 60 km", "Type": "Pénétrante (port)", "Statut": "Mise en service", "Longueur (km)": "60", "Ville / Point de début": "Ville / port de Mostaganem", "Ville / Point de fin": "Sortie n°56 – El Hamadna (AEO)", "Villes et localités traversées": "Mostaganem, Oued El Kheir, El Hamadna (plateau de Mostaganem)", "Wilayas traversées": "Mostaganem, Relizane", "Nb wilayas": "2", "Nb tranches / lots": "2", "Nb échangeurs (nœuds)": "2", "Nb viaducs": "1", "Nb ouvrages d'art": "33", "Profil (voies)": "2x2", "Enrobés (t)": "892 000", "Terrassements (m3)": "15 millions", "Autorité responsable": "Algérienne des Autoroutes (ADA)", "Date de mise en service": "Livrée totalement à la circulation", "Références légales": "Décret exécutif n° 20-390 du 19/12/2020 ; Arrêté du 29/03/2022 (numérotation des autoroutes)", "Description": "Scindée en deux lots ; traverse le plateau de Mostaganem.", "Notes": "Tronçon Mostaganem–Oued El Kheir (31 km) classé autoroute A60."}}, {"id": "PORTS — Port d'Oran — A62", "short": "Port d'Oran — A62", "pid": 10, "type": "Pénétrante (port)", "statut": "En service partiel", "color": "#F37021", "dash": null, "weight": 4, "latlngs": [[35.7, -0.64], [35.55, -0.45], [35.45, 0.0], [35.4, 0.14]], "stops": ["Oran", "Oued Tlélat", "Mascara"], "fiche": {"N°": "10", "Nom du projet": "Pénétrante du port d'Oran", "Nom complet": "Pénétrante autoroutière reliant le port d'Oran à l'Autoroute Est-Ouest sur 26 km", "Type": "Pénétrante (port)", "Statut": "En service partiel", "Longueur (km)": "26", "Ville / Point de début": "Port d'Oran", "Ville / Point de fin": "Bretelle autoroutière d'Oran (via 1ère rocade sud et RN4)", "Villes et localités traversées": "Oran, carrefour Canastel", "Wilayas traversées": "Oran", "Nb wilayas": "1", "Nb tranches / lots": "3", "Nb échangeurs (nœuds)": "2", "Nb viaducs": "1", "Nb tunnels": "1", "Linéaire tunnels": "tunnel bitube 1 636 ml + tranchée couverte 932 ml", "Profil (voies)": "2x3", "Enrobés (t)": "72 500", "Terrassements (m3)": "9 millions", "Autorité responsable": "Algérienne des Autoroutes (ADA)", "Date de mise en service": "Tranche 01 (08,4 km) : août 2024", "Description": "3 tranches : T1 port d'Oran–Canastel 8,4 km (en service) ; T2 mise à niveau 1ère rocade sud 10 km ; T3 mise à niveau RN4 8 km. Digue maritime 01 U de 1 778 ml."}}, {"id": "PORTS — Port de Ghazaouet", "short": "Port de Ghazaouet", "pid": 11, "type": "Pénétrante (port)", "statut": "En travaux", "color": "#F99D49", "dash": "8 6", "weight": 4, "latlngs": [[35.1, -1.86], [34.98, -1.62], [34.87, -1.73]], "stops": ["Ghazaouet", "Maghnia"], "fiche": {"N°": "11", "Nom du projet": "Pénétrante du port de Ghazaouet", "Nom complet": "Pénétrante autoroutière reliant le port de Ghazaouet à l'Autoroute Est-Ouest sur 41 km", "Type": "Pénétrante (port)", "Statut": "En travaux", "Longueur (km)": "41", "Ville / Point de début": "Port de Ghazaouet", "Ville / Point de fin": "Autoroute Est-Ouest (nord de Tlemcen)", "Villes et localités traversées": "Ghazaouet, RN 99, RN 98", "Wilayas traversées": "Tlemcen (partie nord)", "Nb wilayas": "1", "Nb tranches / lots": "2", "Nb viaducs": "7", "Nb ouvrages d'art": "27", "Enrobés (t)": "413 000", "Terrassements (m3)": "13,5 millions", "Autorité responsable": "Algérienne des Autoroutes (ADA)", "Description": "1ère tranche 21,6 km : phase 1 (port–RN99) travaux achevés ; phase 2 (10 km + échangeur RN98) en travaux. 2ème tranche : étude achevée.", "Notes": "Consistance = 1ère tranche."}}, {"id": "VILLES — Guelma → AEO", "short": "Guelma → AEO", "pid": 12, "type": "Pénétrante (ville)", "statut": "En travaux", "color": "#F99D49", "dash": "8 6", "weight": 4, "latlngs": [[36.46, 7.43], [36.56, 7.45]], "stops": ["Guelma"], "fiche": {"N°": "12", "Nom du projet": "Pénétrante de Guelma", "Nom complet": "Pénétrante autoroutière reliant la ville de Guelma à l'Autoroute Est-Ouest sur 36 km", "Type": "Pénétrante (ville)", "Statut": "En travaux", "Longueur (km)": "36", "Ville / Point de début": "Nord de la ville de Guelma", "Ville / Point de fin": "Future pénétrante du port d'Annaba (Aïn Berda) via échangeur", "Villes et localités traversées": "Guelma, Aïn Berda", "Wilayas traversées": "Guelma (25,3 km), Annaba (10,7 km)", "Nb wilayas": "2", "Nb tranches / lots": "1", "Nb échangeurs (nœuds)": "6", "Nb viaducs": "3", "Nb ouvrages d'art": "17", "Enrobés (t)": "76 140", "Terrassements (m3)": "12,2 millions", "Autorité responsable": "Algérienne des Autoroutes (ADA)", "Description": "Épanouissement économique et social de la région Est."}}, {"id": "VILLES — Batna → AEO", "short": "Batna → AEO", "pid": 13, "type": "Pénétrante (ville)", "statut": "En travaux", "color": "#F99D49", "dash": "8 6", "weight": 4, "latlngs": [[35.56, 6.17], [35.92, 6.16], [36.27, 6.15]], "stops": ["Batna"], "fiche": {"N°": "13", "Nom du projet": "Pénétrante de Batna", "Nom complet": "Pénétrante autoroutière reliant la ville de Batna à l'Autoroute Est-Ouest sur 62 km", "Type": "Pénétrante (ville)", "Statut": "En travaux", "Longueur (km)": "62", "Ville / Point de début": "Échangeur RN3/RN75 (Batna)", "Ville / Point de fin": "Échangeur Chelghoum El Aid (AEO)", "Villes et localités traversées": "Batna, Bir Echouhada, Chelghoum El Aid", "Wilayas traversées": "Batna, Mila (zone Chelghoum El Aid)", "Nb wilayas": "2", "Nb tranches / lots": "2", "Nb échangeurs (nœuds)": "4", "Nb viaducs": "3", "Nb ouvrages d'art": "26", "Enrobés (t)": "824 500 (330 500 + 494 000)", "Terrassements (m3)": "5,9 millions (2,1 + 3,8)", "Autorité responsable": "Algérienne des Autoroutes (ADA)", "Références légales": "SNAT 2030", "Description": "Lot 1 : Batna–Bir Echouhada 20 km (en cours) ; Lot 2 : Bir Echouhada–Chelghoum El Aid 42 km."}}, {"id": "VILLES — Tizi Ouzou → AEO", "short": "Tizi Ouzou → AEO", "pid": 14, "type": "Pénétrante (ville)", "statut": "En travaux", "color": "#F99D49", "dash": "8 6", "weight": 4, "latlngs": [[36.71, 4.05], [36.62, 3.85], [36.56, 3.59]], "stops": ["Tizi Ouzou", "Lakhdaria"], "fiche": {"N°": "14", "Nom du projet": "Pénétrante de Tizi Ouzou", "Nom complet": "Pénétrante autoroutière reliant la ville de Tizi Ouzou à l'Autoroute Est-Ouest sur 48 km", "Type": "Pénétrante (ville)", "Statut": "En travaux", "Longueur (km)": "48", "Ville / Point de début": "Échangeur de Djebbahia (Bouira, AEO)", "Ville / Point de fin": "Évitement sud de Tizi-Ouzou", "Villes et localités traversées": "Djebahia, Draa El Mizan, Ait Yahia Moussa, Draa Ben Khedda, Tizi Ouzou", "Wilayas traversées": "Bouira (12 km), Tizi-Ouzou (36 km)", "Nb wilayas": "2", "Nb tranches / lots": "2", "Nb échangeurs (nœuds)": "7", "Nb viaducs": "21", "Nb ouvrages d'art": "37", "Nb tunnels": "2", "Linéaire tunnels": "1 670", "Enrobés (t)": "1 200 000", "Terrassements (m3)": "28 millions", "Autorité responsable": "Algérienne des Autoroutes (ADA)", "Description": "2 sections : Djebahia–Draa El Mizan (12 km) et Draa El Mizan–évitement sud de Tizi-Ouzou (36 km)."}}, {"id": "VILLES — Mascara → AEO (Sig)", "short": "Mascara → AEO (Sig)", "pid": 15, "type": "Pénétrante (ville)", "statut": "En travaux", "color": "#F99D49", "dash": "8 6", "weight": 4, "latlngs": [[35.4, 0.14], [35.53, -0.19]], "stops": ["Mascara", "Sig"], "fiche": {"N°": "15", "Nom du projet": "Pénétrante de Mascara (Sig)", "Nom complet": "Pénétrante autoroutière reliant la ville de Mascara à l'Autoroute Est-Ouest (Sig) sur 43 km", "Type": "Pénétrante (ville)", "Statut": "En travaux", "Longueur (km)": "43", "Ville / Point de début": "Échangeur RN97 – Ras Aïn Amirouche", "Ville / Point de fin": "Échangeur RN17 (région de Tizi)", "Villes et localités traversées": "Ras Aïn Amirouche, Sig, El Hassine, Tizi", "Wilayas traversées": "Mascara", "Nb wilayas": "1", "Nb tranches / lots": "2", "Nb échangeurs (nœuds)": "3", "Nb viaducs": "9", "Nb ouvrages d'art": "21", "Profil (voies)": "2x2", "Enrobés (t)": "604 000 (366 000 + 238 000)", "Terrassements (m3)": "16 millions (9 + 7)", "Autorité responsable": "Algérienne des Autoroutes (ADA)", "Date de mise en service": "Tronçon 7,9 km (évitement de Sig) : 16/04/2019", "Description": "Lot 1 : 25 km (RN97–RN17 El Hassine) ; Lot 2 : 18 km (El Hassine–RN17 Tizi)."}}, {"id": "VILLES — RN127 Tissemsilt → Ksar Boukhari", "short": "RN127 Tissemsilt → Ksar Boukhari", "pid": 16, "type": "Liaison", "statut": "En travaux", "color": "#F99D49", "dash": "8 6", "weight": 4, "latlngs": [[35.61, 1.81], [35.78, 2.3], [35.89, 2.75]], "stops": ["Tissemsilt", "Ksar Boukhari"], "fiche": {"N°": "16", "Nom du projet": "Dédoublement RN127 (Tissemsilt) – Autoroute Nord-Sud", "Nom complet": "Réalisation du dédoublement de la RN127 (ex CW19 – axe RN14, commune de Laayoune, wilaya de Tissemsilt) et l'Autoroute Nord-Sud avec construction d'un échangeur à Ksar Boukhari (Médéa) sur 73 km", "Type": "Liaison", "Statut": "En travaux", "Longueur (km)": "73", "Ville / Point de début": "PK 77 de la RN14 (Laayoune, Tissemsilt)", "Ville / Point de fin": "Autoroute Nord-Sud (échangeur Ksar Boukhari, Médéa)", "Villes et localités traversées": "Mghila, Ain El Baida, El Kattar, Aziz, Boukmouri, Oum Djalil, Mechtasoufine, Maymia, Ksar Boukhari", "Wilayas traversées": "Tissemsilt, Médéa", "Nb wilayas": "2", "Nb tranches / lots": "2", "Nb échangeurs (nœuds)": "01 (Ksar Boukhari)", "Nb viaducs": "1", "Nb ouvrages d'art": "5", "Profil (voies)": "2 voies de 7 m", "Terrassements (m3)": "3,3 millions", "Autorité responsable": "Algérienne des Autoroutes (ADA)", "Description": "Lot route = 69,4 km. 1er lot : Mghila, Ain El Baida, El Kattar ; 2e lot : Aziz, Boukmouri, Oum Djalil, Mechtasoufine, Maymia."}}, {"id": "VILLES — Boughzoul → Djelfa", "short": "Boughzoul → Djelfa", "pid": null, "type": "Liaison", "statut": "Liaison", "color": "#97ADDA", "dash": "8 6", "weight": 4, "latlngs": [[35.7, 2.84], [35.2, 3.05], [34.67, 3.25]], "stops": ["Boughzoul", "Djelfa"], "fiche": {}}], "cities": [{"name": "Maghnia", "lon": -1.73, "lat": 34.87, "major": false}, {"name": "Tlemcen", "lon": -1.31, "lat": 34.92, "major": true}, {"name": "Ghazaouet", "lon": -1.86, "lat": 35.1, "major": false}, {"name": "Béni Saf", "lon": -1.38, "lat": 35.32, "major": false}, {"name": "Aïn Témouchent", "lon": -1.14, "lat": 35.3, "major": false}, {"name": "Oran", "lon": -0.64, "lat": 35.7, "major": true}, {"name": "Arzew", "lon": -0.32, "lat": 35.86, "major": false}, {"name": "Sig", "lon": -0.19, "lat": 35.53, "major": false}, {"name": "Sidi Bel Abbès", "lon": -0.63, "lat": 35.19, "major": false}, {"name": "Mascara", "lon": 0.14, "lat": 35.4, "major": false}, {"name": "Mostaganem", "lon": 0.09, "lat": 35.94, "major": false}, {"name": "Relizane", "lon": 0.56, "lat": 35.74, "major": false}, {"name": "Chlef", "lon": 1.33, "lat": 36.16, "major": false}, {"name": "Ténès", "lon": 1.3, "lat": 36.52, "major": false}, {"name": "Aïn Defla", "lon": 1.97, "lat": 36.26, "major": false}, {"name": "Khemis Miliana", "lon": 2.22, "lat": 36.26, "major": false}, {"name": "Cherchell", "lon": 2.19, "lat": 36.61, "major": false}, {"name": "Tipaza", "lon": 2.44, "lat": 36.59, "major": false}, {"name": "Zéralda", "lon": 2.84, "lat": 36.7, "major": false}, {"name": "ALGER", "lon": 3.06, "lat": 36.75, "major": true}, {"name": "Birtouta", "lon": 3.0, "lat": 36.63, "major": false}, {"name": "Boudouaou", "lon": 3.41, "lat": 36.72, "major": false}, {"name": "Boumerdès", "lon": 3.48, "lat": 36.76, "major": false}, {"name": "Tizi Ouzou", "lon": 4.05, "lat": 36.71, "major": false}, {"name": "Blida", "lon": 2.83, "lat": 36.48, "major": false}, {"name": "Chiffa", "lon": 2.75, "lat": 36.44, "major": false}, {"name": "Médéa", "lon": 2.75, "lat": 36.26, "major": false}, {"name": "Berrouaghia", "lon": 2.91, "lat": 36.13, "major": false}, {"name": "Ksar Boukhari", "lon": 2.75, "lat": 35.89, "major": false}, {"name": "Boughzoul", "lon": 2.84, "lat": 35.7, "major": false}, {"name": "Lakhdaria", "lon": 3.59, "lat": 36.56, "major": false}, {"name": "Bouira", "lon": 3.9, "lat": 36.38, "major": false}, {"name": "Ahnif", "lon": 4.32, "lat": 36.3, "major": false}, {"name": "Béjaïa", "lon": 5.08, "lat": 36.75, "major": true}, {"name": "Akbou", "lon": 4.53, "lat": 36.46, "major": false}, {"name": "Bordj Bou Arréridj", "lon": 4.76, "lat": 36.09, "major": false}, {"name": "M'Sila", "lon": 4.54, "lat": 35.7, "major": false}, {"name": "Magra", "lon": 4.86, "lat": 35.62, "major": false}, {"name": "Sétif", "lon": 5.41, "lat": 36.19, "major": true}, {"name": "El Eulma", "lon": 5.69, "lat": 36.16, "major": false}, {"name": "Jijel", "lon": 5.77, "lat": 36.82, "major": false}, {"name": "Port Djendjen", "lon": 5.92, "lat": 36.81, "major": false}, {"name": "Constantine", "lon": 6.61, "lat": 36.31, "major": true}, {"name": "Skikda", "lon": 6.91, "lat": 36.87, "major": false}, {"name": "Annaba", "lon": 7.76, "lat": 36.9, "major": true}, {"name": "El Tarf", "lon": 8.31, "lat": 36.76, "major": false}, {"name": "Guelma", "lon": 7.43, "lat": 36.46, "major": false}, {"name": "Batna", "lon": 6.17, "lat": 35.56, "major": true}, {"name": "Khenchela", "lon": 7.14, "lat": 35.43, "major": false}, {"name": "Tébessa", "lon": 8.12, "lat": 35.4, "major": false}, {"name": "Djelfa", "lon": 3.25, "lat": 34.67, "major": false}, {"name": "Tiaret", "lon": 1.32, "lat": 35.37, "major": false}, {"name": "Sougueur", "lon": 1.49, "lat": 35.18, "major": false}, {"name": "Tissemsilt", "lon": 1.81, "lat": 35.61, "major": false}, {"name": "Saïda", "lon": 0.15, "lat": 34.84, "major": false}, {"name": "El Aricha", "lon": -1.07, "lat": 34.22, "major": false}, {"name": "Aïn El Hadjel", "lon": 3.88, "lat": 35.67, "major": false}, {"name": "El Affroun", "lon": 2.62, "lat": 36.47, "major": false}, {"name": "Bir Ghbalou", "lon": 3.72, "lat": 36.29, "major": false}, {"name": "Oued Tlélat", "lon": -0.45, "lat": 35.55, "major": false}, {"name": "Dréan", "lon": 7.75, "lat": 36.68, "major": false}]};
+
+/* ================= Carte ================= */
+const map = L.map('map', {zoomControl:false}).setView([35.6, 3.0], 6);
+L.control.zoom({position:'bottomleft'}).addTo(map);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  maxZoom: 18,
+  attribution: '&copy; OpenStreetMap · Données : ADA (Algérienne des Autoroutes)'
+}).addTo(map);
+
+/* ================= Villes ================= */
+const cityLayer = L.layerGroup().addTo(map);
+const lblLayer  = L.layerGroup();
+DATA.cities.forEach(c=>{
+  const r = c.major ? 7 : 4.5;
+  L.marker([c.lat,c.lon], {icon:L.divIcon({className:'city-dot', iconSize:[r*2,r*2]})})
+    .bindTooltip(c.name).addTo(cityLayer);
+  L.marker([c.lat,c.lon], {icon:L.divIcon({
+      className:'city-lbl', html:(c.major?'<b>'+c.name.toUpperCase()+'</b>':c.name),
+      iconAnchor:[-(r+3), 8]})}).addTo(lblLayer);
+});
+map.on('zoomend', ()=>{ (map.getZoom()>=7) ? lblLayer.addTo(map) : map.removeLayer(lblLayer); });
+
+/* ================= Tracés ================= */
+const layers = {};        // id -> {line, halo, route}
+let activeId = null;
+
+DATA.routes.forEach(r=>{
+  const halo = L.polyline(r.latlngs, {color:'#fff', weight:r.weight+4, opacity:.75});
+  const line = L.polyline(r.latlngs, {
+    color:r.color, weight:r.weight, opacity:.95,
+    dashArray:r.dash || null, lineCap:'round', lineJoin:'round'
+  });
+  const grp = L.layerGroup([halo, line]).addTo(map);
+  line.on('mouseover', ()=> !isActive(r.id) && line.setStyle({weight:r.weight+2}));
+  line.on('mouseout',  ()=> !isActive(r.id) && line.setStyle({weight:r.weight}));
+  line.on('click', ()=> openFiche(r.id, true));
+  line.bindTooltip(r.short, {sticky:true});
+  layers[r.id] = {grp, line, halo, route:r};
+});
+function isActive(id){ return activeId === id; }
+
+/* ================= Liste + filtres ================= */
+const STATUTS = ['Mise en service','En service partiel','En travaux','Etude achevée','Liaison'];
+const state = {statuts:new Set(STATUTS), q:''};
+
+const filtersEl = document.getElementById('filters');
+STATUTS.forEach(s=>{
+  const el = document.createElement('span');
+  el.className = 'chip on'; el.dataset.s = s; el.textContent = s;
+  el.onclick = ()=>{
+    el.classList.toggle('on');
+    el.classList.contains('on') ? state.statuts.add(s) : state.statuts.delete(s);
+    refresh();
+  };
+  filtersEl.appendChild(el);
+});
+document.getElementById('search').addEventListener('input', e=>{
+  state.q = e.target.value.trim().toLowerCase(); refresh();
+});
+
+const listEl = document.getElementById('routeList');
+function refresh(){
+  listEl.innerHTML = '';
+  DATA.routes.forEach(r=>{
+    const hay = (r.short+' '+r.id+' '+r.stops.join(' ')+' '+(r.fiche['Wilayas traversées']||'')).toLowerCase();
+    const visible = state.statuts.has(r.statut) && (!state.q || hay.includes(state.q));
+    const {grp} = layers[r.id];
+    visible ? grp.addTo(map) : map.removeLayer(grp);
+    if(!visible) return;
+    const it = document.createElement('div');
+    it.className = 'item' + (isActive(r.id)?' active':'');
+    it.innerHTML = `<span class="swatch ${r.dash?'dash':''}" style="background:${r.color};color:${r.color}"></span>
+      <span>${r.short}<small>${r.type} · ${r.statut}${r.fiche['Longueur (km)'] ? ' · '+r.fiche['Longueur (km)']+' km':''}</small></span>`;
+    it.onclick = ()=> openFiche(r.id, true);
+    listEl.appendChild(it);
+  });
+}
+
+/* ================= Fiche technique ================= */
+const GROUPS = [
+  ['Identification', ['Code / Numérotation','Nom complet','Type','Statut']],
+  ['Itinéraire', ['Ville / Point de début','Ville / Point de fin','Villes et localités traversées','Wilayas traversées','Nb wilayas']],
+  ['Ouvrages & équipements', ['Nb échangeurs (nœuds)','Nb viaducs',"Nb ouvrages d'art",'Nb tunnels','Linéaire tunnels','Nb gares de péage','Profil (voies)','Aires de service','Aires de repos']],
+  ['Réalisation', ['Nb tranches / lots','Enrobés (t)','Terrassements (m3)','Ouvrages hydrauliques','Autorité responsable','Date de mise en service']],
+  ['Références & description', ['Références légales','Description','Notes']],
+];
+
+function openFiche(id, zoom){
+  const r = layers[id].route;
+  // reset ancien actif
+  if(activeId && layers[activeId]) {
+    const o = layers[activeId].route;
+    layers[activeId].line.setStyle({weight:o.weight, opacity:.95});
+  }
+  activeId = id;
+  layers[id].line.setStyle({weight:r.weight+3, opacity:1});
+  if(zoom) map.fitBounds(layers[id].line.getBounds(), {padding:[70,70]});
+
+  document.getElementById('fhead').style.background =
+    `linear-gradient(120deg, ${r.color}, ${shade(r.color,-25)})`;
+  document.getElementById('fbadge').textContent = `${r.type} — ${r.statut}`;
+  document.getElementById('ftitle').textContent = r.fiche['Nom du projet'] || r.short;
+
+  const f = r.fiche, body = document.getElementById('fbody');
+  let h = '';
+  // KPI rapides
+  const kpis = [
+    [f['Longueur (km)'], 'km'],
+    [f['Nb échangeurs (nœuds)'], 'échangeurs'],
+    [f['Nb gares de péage'], 'gares de péage'],
+  ].filter(k=>k[0]);
+  if(kpis.length) h += '<div class="kpis">' + kpis.map(k=>`<div class="kpi"><b>${k[0]}</b><span>${k[1]}</span></div>`).join('') + '</div>';
+  // villes-étapes
+  if(r.stops.length) h += `<div class="sec"><h3>Villes-étapes du tracé</h3><div class="stops">${r.stops.map(s=>`<span class="stop">${s}</span>`).join('')}</div></div>`;
+  // groupes d'attributs
+  GROUPS.forEach(([title, keys])=>{
+    const rows = keys.filter(k=>f[k]).map(k=>`<div class="row"><span class="k">${k}</span><span class="v">${f[k]}</span></div>`);
+    if(rows.length) h += `<div class="sec"><h3>${title}</h3>${rows.join('')}</div>`;
+  });
+  if(!Object.keys(f).length) h += `<p style="color:var(--ink-soft);font-size:.85rem">Liaison figurant sur la carte ADA — fiche détaillée non disponible dans l'annuaire.</p>`;
+  body.innerHTML = h;
+  document.getElementById('fiche').classList.add('open');
+  refresh();
+}
+function closeFiche(){
+  if(activeId && layers[activeId]){
+    const o = layers[activeId].route;
+    layers[activeId].line.setStyle({weight:o.weight, opacity:.95});
+  }
+  activeId = null;
+  document.getElementById('fiche').classList.remove('open');
+  refresh();
+}
+function shade(hex, pct){
+  const n = parseInt(hex.slice(1),16),
+        f = c => Math.min(255, Math.max(0, c + Math.round(2.55*pct)));
+  return '#' + [(n>>16)&255, (n>>8)&255, n&255].map(c=>f(c).toString(16).padStart(2,'0')).join('');
+}
+
+/* ================= Stats bandeau ================= */
+(function(){
+  const uniq = {};   // par projet (A2+A3 = 1 seul)
+  DATA.routes.forEach(r=>{ if(r.pid) uniq[r.pid] = r; });
+  const projs = Object.values(uniq);
+  const km = projs.reduce((s,r)=> s + (parseFloat(r.fiche['Longueur (km)'])||0), 0);
+  const enService = projs.filter(r=>r.statut==='Mise en service').length;
+  document.getElementById('stats').innerHTML =
+    `<span><b>${projs.length}</b> projets</span><span><b>${Math.round(km).toLocaleString('fr')}</b> km</span><span><b>${enService}</b> en service</span>`;
+})();
+
+/* ================= Mobile ================= */
+document.getElementById('toggleAside').onclick =
+  ()=> document.getElementById('aside').classList.toggle('open');
+
+refresh();
+</script>
+</body>
+</html>
